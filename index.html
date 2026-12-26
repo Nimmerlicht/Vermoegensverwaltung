@@ -31,7 +31,7 @@ function dash(){const today=day(new Date()),total=sum(db.acc,today);
  const groups=db.cats.map((c,i)=>[c,sum(db.acc.filter(a=>a.cat===c),today),C[i%C.length]]).filter(g=>g[1]>0);
  const pos=groups.reduce((s,g)=>s+g[1],0);let p=0;
  const stops=groups.map(g=>`${g[2]} ${p}% ${p+=g[1]/pos*100}%`).join();
- $('m').innerHTML=`<h2>Kontostände</h2>${db.acc.map(a=>`<div class="row"><span>${esc(a.name)}</span><span>${eur(at(a,today))}</span></div>`).join('')||'<p>Lege unter „Konten“ dein erstes Konto an.</p>'}
+ $('m').innerHTML=`<button onclick="update()">Kurse aktualisieren</button><h2>Kontostände</h2>${db.acc.map(a=>`<div class="row"><span>${esc(a.name)}</span><span>${eur(at(a,today))}</span></div>`).join('')||'<p>Lege unter „Konten“ dein erstes Konto an.</p>'}
  <div class="row"><b>Gesamtsumme</b><b>${eur(total)}</b></div>
  <h2>Entwicklung</h2><select onchange="range=this.value;dash()">${[['all','Gesamte Zeit'],['month','Letzter Monat'],['year','Letztes Jahr'],['free','Eigener Zeitraum']].map(o=>`<option value="${o[0]}" ${range===o[0]?'selected':''}>${o[1]}</option>`).join('')}</select>
  ${range==='free'?`Von <input type="date" value="${from}" onchange="from=this.value;dash()">Bis <input type="date" value="${to}" onchange="to=this.value;dash()">`:''}${graph(today)}
@@ -52,13 +52,14 @@ function graph(today){const all=[...new Set(db.acc.flatMap(a=>Object.keys(a.bal)
  ${lines.map(l=>`<span style="margin-right:12px;white-space:nowrap"><i style="background:${l[1]}"></i>${esc(l[0])}</span>`).join(' ')}`}
 function list(){$('m').innerHTML=`<h2>Konten</h2><button onclick="edit()">Neues Konto</button>
  ${db.acc.map((a,i)=>`<div class="row" onclick="edit(${i})"><span>${esc(a.name)}<br><small>${esc(a.cat)}</small></span><span>Bearbeiten</span></div>`).join('')}
- <h2>Sicherung</h2><button onclick="backup()">Backup speichern</button><p>Backup laden:</p><input type="file" onchange="this.files[0]?.text().then(restore)">`}
+ <h2>Kursabruf</h2><button onclick="setKey()">API-Schlüssel eintragen</button><h2>Sicherung</h2><button onclick="backup()">Backup speichern</button><p>Backup laden:</p><input type="file" onchange="this.files[0]?.text().then(restore)">`}
 function edit(i){const a=db.acc[i]||{bal:{},cat:db.cats[0]};
  const f=(id,label,type='text')=>`${label}<input id="${id}" type="${type}" value="${esc(a[id])}" autocomplete="off">`;
  $('m').innerHTML=`<h2>${i>=0?'Konto bearbeiten':'Neues Konto'}</h2>${f('name','Name')}${f('iban','IBAN')}${f('opened','Eröffnungsdatum','date')}
  Kontotyp<select id="cat">${db.cats.map(c=>`<option ${c===a.cat?'selected':''}>${esc(c)}</option>`).join('')}</select>
 <button onclick="newCat()">Neue Kategorie</button><br>Notiz<textarea id="note">${esc(a.note)}</textarea>
  <button onclick="put(${i??-1})">Konto speichern</button>${i>=0?`<button onclick="del(${i})">Konto löschen</button>
+ ${/depot/i.test(a.cat)||a.pos?.length?posList(a,i):''}
  <h2>Verlauf</h2>
  ${Object.keys(a.bal).sort().reverse().map(d=>`<div class="row"><span>${de(d)}</span><span>${eur(a.bal[d])}</span><button onclick="delBal(${i},'${d}')">Löschen</button></div>`).join('')}`:''}`;scrollTo(0,0)}
 function newCat(){const d=$('cat'),n=(prompt('Name der neuen Kategorie')||'').trim();if(!n)return;
@@ -72,14 +73,71 @@ function stands(){const ds=[...new Set(db.acc.flatMap(a=>Object.keys(a.bal)))].s
  $('m').innerHTML=`<h2>Kontostände</h2><button onclick="entry()">+ Stände eintragen</button>
  ${ds.map(d=>`<div class="row" onclick="entry('${d}')"><span>${de(d)}</span><span>Bearbeiten</span></div>`).join('')}`}
 function entry(d=day(new Date())){$('m').innerHTML=`<h2>Stände eintragen</h2>Datum<input type="date" id="bd" value="${d}" onchange="entry(this.value||undefined)">
- ${db.acc.map((a,i)=>`${esc(a.name)}<input id="v${i}" inputmode="text" placeholder="Betrag" value="${a.bal[d]!=null?String(a.bal[d]).replace('.',','):''}">`).join('')||'<p>Lege zuerst unter „Konten“ ein Konto an.</p>'}
+ ${db.acc.map((a,i)=>a.pos?.length?`<h2>${esc(a.name)}</h2>`+a.pos.map((p,j)=>p.symbol?`<p>${esc(p.name)}: automatisch per Kurs</p>`:field(`v${i}_${j}`,p.name,p.bal[d])).join(''):field('v'+i,a.name,a.bal[d])).join('')||'<p>Lege zuerst unter „Konten“ ein Konto an.</p>'}
  ${db.acc.length?'<button onclick="saveAll()">Stände speichern</button>':''}`;scrollTo(0,0)}
-function saveAll(){const d=$('bd').value,t=db.acc.map((a,i)=>$('v'+i).value.trim());
- if(!d)return alert('Bitte ein Datum wählen.');
- const bad=db.acc.find((a,i)=>t[i]&&!Number.isFinite(num(t[i])));if(bad)return alert('Betrag prüfen: '+bad.name);
- db.acc.forEach((a,i)=>{if(t[i])a.bal[d]=num(t[i])});store();dash()}
-function delBal(i,d){if(confirm('Eintrag löschen?')){delete db.acc[i].bal[d];store();edit(i)}}
+const field=(id,label,v)=>`${esc(label)}<input id="${id}" inputmode="text" placeholder="Betrag" value="${v!=null?String(v).replace('.',','):''}">`;
+function sync(a){(a.auto||[]).forEach(d=>delete a.bal[d]);
+ a.auto=[...new Set((a.pos||[]).flatMap(p=>Object.keys(p.bal)))];
+ a.auto.forEach(d=>a.bal[d]=Math.round(sum(a.pos,d)*100)/100)}
+function saveAll(){const d=$('bd').value;if(!d)return alert('Bitte ein Datum wählen.');
+ const rows=db.acc.flatMap((a,i)=>a.pos?.length?a.pos.map((p,j)=>[p,`v${i}_${j}`]).filter(r=>!r[0].symbol):[[a,'v'+i]]).map(([o,id])=>[o,$(id).value.trim()]).filter(r=>r[1]);
+ const bad=rows.find(r=>!Number.isFinite(num(r[1])));if(bad)return alert('Betrag prüfen: '+bad[0].name);
+ rows.forEach(([o,t])=>o.bal[d]=num(t));db.acc.forEach(a=>{if(a.pos?.length)sync(a)});store();dash()}
+const posList=(a,i)=>`<h2>Wertpapiere im Depot</h2>${(a.pos||[]).map((p,j)=>`<div class="row"><span onclick="posView(${i},${j})">${esc(p.name)} ›<br><small>${esc(p.symbol||p.isin)}</small></span><span>${eur(at(p,day(new Date())))}</span><button onclick="delPos(${i},${j})">Löschen</button></div>`).join('')}
+ <button onclick="addPos(${i})">+ Wertpapier</button>`;
+function addPos(i){const name=(prompt('Name des ETF oder Wertpapiers')||'').trim();if(!name)return;
+ const isin=(prompt('ISIN oder WKN (optional)')||'').trim();(db.acc[i].pos??=[]).push({name,isin,bal:{}});store();edit(i)}
+function delPos(i,j){const a=db.acc[i];if(!confirm('Wertpapier samt Verlauf löschen? Bei einem Verkauf besser den Stand 0 eintragen.'))return;
+ a.pos.splice(j,1);sync(a);store();edit(i)}
+function delBal(i,d){const a=db.acc[i];if(!confirm('Eintrag löschen?'))return;
+ delete a.bal[d];(a.pos||[]).forEach(p=>delete p.bal[d]);sync(a);store();edit(i)}
+function setKey(){const k=prompt('API-Schlüssel von alphavantage.co',db.apikey||'');if(k!==null){db.apikey=k.trim();store()}}
+async function av(q){const j=await(await fetch('https://www.alphavantage.co/query?'+new URLSearchParams({...q,apikey:db.apikey}))).json();
+ if(j.Note||j.Information||j['Error Message'])throw Error(j.Note||j.Information||j['Error Message']);return j}
+const held=(p,d)=>(p.tx||[]).reduce((s,t)=>t.d<=d?s+t.n:s,0);
+function recalc(p){if(!p.px||!p.symbol)return;const today=day(new Date()),ds=Object.keys(p.px).sort();if(!ds.length)return;
+ (p.auto||[]).forEach(d=>delete p.bal[d]);p.auto=[];if(!p.tx?.length)return;
+ const set=(d,c)=>{p.bal[d]=Math.round(held(p,d)*c*100)/100;p.auto.push(d)};
+ const first=p.tx.map(t=>t.d).sort()[0];ds.filter(d=>d>=first).forEach(d=>set(d,p.px[d]));set(today,p.px[ds.at(-1)])}
+function book(p){const s=p.plan;let skipped=0;if(!s)return 0;const ds=Object.keys(p.px).sort(),today=day(new Date());
+ const [y,m,t]=s.start.split('-').map(Number);
+ for(let k=0;;k++){const due=day(new Date(y,m-1+k,Math.min(t,28)));if(due>today)break;if(due<=s.last)continue;
+  if(due<ds[0]){skipped++;s.last=due;continue}
+  const x=ds.find(d=>d>=due);if(!x)break;(p.tx??=[]).push({d:x,n:s.amount/p.px[x],plan:true});s.last=due}
+ return skipped}
+let busy=false;
+async function update(quiet){if(busy)return;if(!db.apikey){return alert('Bitte zuerst unter „Konten“ den API-Schlüssel eintragen.')}
+ const list=db.acc.flatMap(a=>(a.pos||[]).filter(p=>p.symbol));if(!list.length){if(!quiet)alert('Kein Wertpapier hat ein Börsenkürzel.');return}
+ busy=true;let skipped=0,err='';
+ for(const p of list){try{const s=(await av({function:'TIME_SERIES_DAILY',symbol:p.symbol}))['Time Series (Daily)'];
+   if(!s)throw Error('Keine Kurse für '+p.symbol);p.px={...p.px};for(const d in s)p.px[d]=Number(s[d]['4. close']);
+   skipped+=book(p);recalc(p)}catch(e){err=e.message;break}
+  await new Promise(r=>setTimeout(r,1500))}
+ db.acc.forEach(a=>{if(a.pos?.length)sync(a)});if(!err)db.fetched=day(new Date());store();busy=false;
+ if(err)alert('Kursabruf fehlgeschlagen: '+err);else if(skipped)alert(skipped+' ältere Sparplanraten liegen vor dem Kursverlauf und wurden nicht gebucht. Trage sie als Kauf nach.');
+ else if(!quiet)alert('Kurse aktualisiert.');if(!$('bd')&&!$('name'))dash()}
+let hits=[];
+async function findSym(i,j){if(!db.apikey)return setKey();const q=prompt('Suche nach Name oder Kürzel',db.acc[i].pos[j].name);if(!q)return;
+ try{hits=((await av({function:'SYMBOL_SEARCH',keywords:q})).bestMatches||[]).filter(x=>x['8. currency']==='EUR')}catch(e){return alert(e.message)}
+ $('hits').innerHTML=hits.map((x,k)=>`<div class="row" onclick="pick(${i},${j},${k})"><span>${esc(x['2. name'])}<br><small>${esc(x['1. symbol'])}, ${esc(x['4. region'])}</small></span><span>Wählen</span></div>`).join('')||'<p>Kein Treffer in Euro. Versuche das Börsenkürzel.</p>'}
+function pick(i,j,k){const p=db.acc[i].pos[j];p.symbol=hits[k]['1. symbol'];p.px={};store();posView(i,j)}
+function posView(i,j){const p=db.acc[i].pos[j],today=day(new Date()),s=p.plan;
+ $('m').innerHTML=`<button onclick="edit(${i})">Zurück</button><h2>${esc(p.name)}</h2><p>Bestand: ${held(p,today).toLocaleString('de-DE',{maximumFractionDigits:4})} Anteile, Wert ${eur(at(p,today))}</p>
+ <p>Kürzel: ${esc(p.symbol||'noch keins')}</p><button onclick="findSym(${i},${j})">Kürzel suchen</button><button onclick="update()">Kurse aktualisieren</button><div id="hits"></div>
+ <h2>Einmaliger Kauf</h2>Datum<input type="date" id="td" value="${today}">Anzahl Anteile (Verkauf mit Minus)<input id="tn" inputmode="text"><button onclick="addTx(${i},${j})">Kauf speichern</button>
+ <h2>Sparplan (monatlich)</h2>Rate in Euro<input id="sa" inputmode="decimal" value="${s?String(s.amount).replace('.',','):''}">Nächste Ausführung<input type="date" id="ss" value="${s?s.start:today}">
+ <button onclick="savePlan(${i},${j})">Sparplan speichern</button>${s?`<button onclick="stopPlan(${i},${j})">Sparplan beenden</button>`:''}
+ <h2>Buchungen</h2>${(p.tx||[]).map((t,k)=>[t,k]).sort((a,b)=>b[0].d.localeCompare(a[0].d)).map(([t,k])=>`<div class="row"><span>${de(t.d)}${t.plan?' (Sparplan)':''}</span><span>${t.n.toLocaleString('de-DE',{maximumFractionDigits:4})}</span><button onclick="delTx(${i},${j},${k})">Löschen</button></div>`).join('')}`}
+function done(i,j){const a=db.acc[i];recalc(a.pos[j]);sync(a);store();posView(i,j)}
+function addTx(i,j){const d=$('td').value,n=Number($('tn').value.trim().replace(',','.'));if(!d||!n)return alert('Datum und Anzahl prüfen.');
+ (db.acc[i].pos[j].tx??=[]).push({d,n});done(i,j)}
+function delTx(i,j,k){if(!confirm('Buchung löschen?'))return;db.acc[i].pos[j].tx.splice(k,1);done(i,j)}
+function savePlan(i,j){const p=db.acc[i].pos[j],amount=num($('sa').value.trim()),start=$('ss').value;if(!(amount>0)||!start)return alert('Rate und Datum prüfen.');
+ const before=new Date(start);before.setDate(before.getDate()-4);const b=day(before),old=p.plan?.last||'';
+ p.plan={amount,start,last:old>b?old:b};done(i,j)}
+function stopPlan(i,j){delete db.acc[i].pos[j].plan;done(i,j)}
 try{db=JSON.parse(localStorage.getItem(KEY))}catch(e){}
 db=db||{cats:['Giro','Tagesgeld','Festgeld','Depot','Riester','Altersvorsorgedepot'],acc:[]};
 navigator.storage?.persist?.();navigator.serviceWorker?.register('sw.js');dash();
+if(db.apikey&&db.fetched!==day(new Date()))update(true);
 </script></html>
