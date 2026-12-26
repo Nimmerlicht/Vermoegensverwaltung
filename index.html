@@ -43,6 +43,7 @@ function dash(){const today=day(new Date()),total=sum(db.acc,today);
  <div class="row"><b>Gesamtsumme</b><b>${eur(total)}</b></div>${db.loans?.length?`<div class="row"><span>Restschuld Kredite</span><span>${eur(debt())}</span></div><div class="row"><b>Nettovermögen</b><b>${eur(total-debt())}</b></div>`:''}
  <h2>Entwicklung</h2><select onchange="range=this.value;dash()">${[['all','Gesamte Zeit'],['month','Letzter Monat'],['year','Letztes Jahr'],['free','Eigener Zeitraum']].map(o=>`<option value="${o[0]}" ${range===o[0]?'selected':''}>${o[1]}</option>`).join('')}</select>
  ${range==='free'?`Von <input type="date" value="${from}" onchange="from=this.value;dash()">Bis <input type="date" value="${to}" onchange="to=this.value;dash()">`:''}${graph(today)}
+ ${db.loans?.length?'<h2>Restschuld der Kredite</h2>'+loanGraph(today):''}
  <h2>Verteilung nach Kontotyp</h2>${pos?`<div id="pie" style="background:conic-gradient(${stops})"></div>`:'<p>Noch keine Guthaben.</p>'}
  ${groups.map(g=>`<div class="row"><span><i style="background:${g[2]}"></i>${esc(g[0])}</span><span>${eur(g[1])} (${(g[1]/pos*100).toFixed(1).replace('.',',')} %)</span></div>`).join('')}`}
 function graph(today){const all=[...new Set(db.acc.flatMap(a=>Object.keys(a.bal)))].sort();if(!all.length)return'<p>Noch keine Kontostände.</p>';
@@ -146,13 +147,36 @@ function savePlan(i,j){const p=db.acc[i].pos[j],amount=num($('sa').value.trim())
  const before=new Date(start);before.setDate(before.getDate()-4);const b=day(before),old=p.plan?.last||'';
  p.plan={amount,start,last:old>b?old:b};done(i,j)}
 function stopPlan(i,j){delete db.acc[i].pos[j].plan;done(i,j)}
-function calc(l,upto){const [y,m,t]=l.start.split('-').map(Number),ex=[...l.extra].sort((a,b)=>a.d.localeCompare(b.d));
- let bal=l.sum,zins=0,e=0,end='';const special=d=>{while(e<ex.length&&ex[e].d<=d){bal=Math.max(0,bal-ex[e].v);if(!bal&&!end)end=ex[e].d;e++}};
- for(let k=1;k<=1200&&bal>0;k++){const due=day(new Date(y,m-1+k,Math.min(t,28)));if(due>upto)break;special(due);if(!bal)break;
-  const z=bal*l.zins/1200;zins+=z;bal=Math.max(0,bal+z-l.rate);if(bal<.005){bal=0;end=due}}
- special(upto);return{bal,zins,end}}
+function calc(l,upto,rows){const [y,m,t]=l.start.split('-').map(Number),ex=[...l.extra].sort((a,b)=>a.d.localeCompare(b.d));
+ let bal=l.sum,zins=0,e=0,end='',s=0;const special=d=>{while(e<ex.length&&ex[e].d<=d){s+=Math.min(bal,ex[e].v);bal=Math.max(0,bal-ex[e].v);if(!bal&&!end)end=ex[e].d;e++}};
+ for(let k=1;k<=1200&&bal>0;k++){const due=day(new Date(y,m-1+k,Math.min(t,28)));if(due>upto)break;special(due);if(!bal){rows?.push({d:end,z:0,t:0,s,bal});s=0;break}
+  const z=bal*l.zins/1200;zins+=z;const before=bal;bal=Math.max(0,bal+z-l.rate);if(bal<.005){bal=0;end=due}rows?.push({d:due,z,t:before-bal,s,bal});s=0}
+ special(upto);if(s)rows?.push({d:end||upto,z:0,t:0,s,bal});return{bal,zins,end}}
 const rest=l=>{const t=day(new Date());return(l.done&&l.done<=t)||l.start>t?0:calc(l,t).bal};
 const debt=()=>(db.loans||[]).reduce((s,l)=>s+rest(l),0);
+function loanGraph(today){const L=db.loans,debtAt=(l,d)=>d<l.start||(l.done&&l.done<=d)?0:calc(l,d).bal;
+ let s=L.map(l=>l.start).sort()[0],e=today;const d=new Date();
+ if(range==='month'){d.setMonth(d.getMonth()-1);s=day(d)}
+ if(range==='year'){d.setFullYear(d.getFullYear()-1);s=day(d)}
+ if(range==='free'){s=from||s;e=to||e}
+ if(s>=e)return'<p>Für diesen Zeitraum gibt es noch keinen Verlauf.</p>';
+ const t0=Date.parse(s),span=Date.parse(e)-t0,n=Math.max(2,Math.min(400,Math.round(span/864e5)));
+ const ds=[...new Set(Array.from({length:n+1},(_,k)=>day(new Date(t0+span*k/n))))];
+ const lines=L.map((l,i)=>[l.name,C[(i+1)%C.length],ds.map(x=>debtAt(l,x))]);
+ lines.unshift(['Gesamt','#14302b',ds.map((x,k)=>lines.reduce((a,l)=>a+l[2][k],0))]);
+ const hi=Math.max(...lines[0][2],1),X=x=>5+(Date.parse(x)-t0)/span*330,Y=v=>190-v/hi*170;
+ return`<svg viewBox="0 0 340 215" font-size="10"><text x="5" y="12">${eur(hi)}</text><text x="5" y="210">${de(s)}</text><text x="335" y="210" text-anchor="end">${de(e)}</text><path d="M5 190H335" stroke="#aaa"/>
+ ${lines.map((l,i)=>`<path d="${ds.map((x,k)=>(k?'L':'M')+X(x)+' '+Y(l[2][k])).join('')}" fill="none" stroke="${l[1]}" stroke-width="${i?1.5:3}"/>`).join('')}</svg>
+ ${lines.map(l=>`<span style="margin-right:12px;white-space:nowrap"><i style="background:${l[1]}"></i>${esc(l[0])}</span>`).join(' ')}`}
+function plan(i){const l=db.loans[i],rows=[],r=calc(l,l.done||'2150-01-01',rows),years={};
+ rows.forEach(x=>(years[x.d.slice(0,4)]??=[]).push(x));
+ const add=(a,k)=>a.reduce((s,x)=>s+x[k],0),n=v=>v.toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2});
+ const tr=(a,z,t,s,b)=>`<tr><td>${a}</td><td>${n(z)}</td><td>${n(t)}</td><td>${n(s)}</td><td>${n(b)}</td></tr>`;
+ const table=(label,body)=>`<div style="overflow-x:auto"><table style="width:100%;font-size:13px;text-align:right"><tr><th>${label}</th><th>Zins</th><th>Tilgung</th><th>Sonder</th><th>Rest</th></tr>${body}</table></div>`;
+ $('m').innerHTML=`<button onclick="loan(${i})">Zurück</button><h2>Zins- und Tilgungsplan: ${esc(l.name)}</h2>
+ <p>Alle Beträge in Euro. Zinsen gesamt: ${n(r.zins)}. ${l.done?'Abgelöst am '+de(l.done)+'.':r.end?'Abbezahlt am '+de(r.end)+'.':'Die Rate reicht nicht, um den Kredit abzubezahlen.'}</p>
+ ${table('Jahr',Object.entries(years).map(([y,a])=>tr(y,add(a,'z'),add(a,'t'),add(a,'s'),a.at(-1).bal)).join(''))}
+ <h2>Monatsdetails</h2>${Object.entries(years).map(([y,a])=>`<details><summary>${y}</summary>${table('Datum',a.map(x=>tr(de(x.d).slice(0,6),x.z,x.t,x.s,x.bal)).join(''))}</details>`).join('')}`;scrollTo(0,0)}
 function loans(){const l=db.loans??=[];$('m').innerHTML=`<h2>Kredite</h2><button onclick="loan()">Neuer Kredit</button>
  ${l.map((x,i)=>`<div class="row" onclick="loan(${i})"><span>${esc(x.name)} ›<br><small>${x.done?'Abgelöst am '+de(x.done):'Läuft'}</small></span><span>${eur(rest(x))}</span></div>`).join('')}
  <div class="row"><b>Restschuld gesamt</b><b>${eur(debt())}</b></div>`}
@@ -163,7 +187,7 @@ function loan(i){const l=db.loans[i]||{extra:[]},today=day(new Date());
  $('m').innerHTML=`<button onclick="loans()">Zurück</button><h2>${i>=0?esc(l.name):'Neuer Kredit'}</h2>${info}
  ${f('name','Name')}${f('bank','Kreditgeber')}${f('sum','Darlehenssumme in Euro')}${f('zins','Sollzins in % pro Jahr')}${f('rate','Monatsrate (Zins + Tilgung) in Euro')}${f('tilg','oder anfängliche Tilgung in % (wenn Rate leer)')}
  ${f('start','Startdatum (Auszahlung)','date')}${f('bind','Zinsbindung bis','date')}${f('done','Abgelöst am (leer, wenn er noch läuft)','date')}Notiz<textarea id="note">${esc(l.note)}</textarea>
- <button onclick="putLoan(${i??-1})">Kredit speichern</button>${i>=0?`<button onclick="delLoan(${i})">Kredit löschen</button><h2>Sondertilgungen</h2>Datum<input type="date" id="xd" value="${today}">Betrag<input id="xv" inputmode="decimal"><button onclick="addExtra(${i})">Sondertilgung speichern</button>
+ <button onclick="putLoan(${i??-1})">Kredit speichern</button>${i>=0?`<button onclick="delLoan(${i})">Kredit löschen</button><button onclick="plan(${i})">Zins- und Tilgungsplan</button><h2>Sondertilgungen</h2>Datum<input type="date" id="xd" value="${today}">Betrag<input id="xv" inputmode="decimal"><button onclick="addExtra(${i})">Sondertilgung speichern</button>
  ${l.extra.map((x,k)=>`<div class="row"><span>${de(x.d)}</span><span>${eur(x.v)}</span><button onclick="delExtra(${i},${k})">Löschen</button></div>`).join('')}`:''}`;scrollTo(0,0)}
 function putLoan(i){const l={...(db.loans[i]||{extra:[]})},pct=id=>Number($(id).value.trim().replace(',','.'));
  ['name','bank','start','bind','done','note'].forEach(k=>l[k]=$(k).value);
