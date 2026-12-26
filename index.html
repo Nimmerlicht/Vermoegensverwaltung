@@ -1,0 +1,76 @@
+<!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Vermögen</title><link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon-192.png"><meta name="theme-color" content="#0f5c4f">
+<style>
+body{margin:0;padding:16px 16px 80px;font:16px sans-serif;background:#eef2f1;color:#14302b}
+h1{font-size:2.2rem;margin:4px 0 16px}h2{font-size:1.1rem;margin:24px 0 8px}
+input,select,textarea,button{font:inherit;box-sizing:border-box;padding:10px;border:1px solid #9db3ae;border-radius:6px;background:#fff;color:inherit}
+input,select,textarea{width:100%;margin:2px 0 10px}button{background:#0f5c4f;color:#fff;border:0;margin:4px 4px 4px 0}
+.row{display:flex;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid #c5d3d0}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:#fff;padding:6px}nav button{flex:1}
+svg{width:100%;background:#fff}#pie{width:200px;height:200px;border-radius:50%;margin:auto}
+i{display:inline-block;width:12px;height:12px;margin-right:6px}
+</style>
+<main id="m"></main><nav id="n"><button onclick="dash()">Übersicht</button><button onclick="list()">Konten</button></nav>
+<script>
+const KEY='vermoegen',C=['#0f5c4f','#d08a00','#3f63b5','#a8456b','#5b8c2a','#7a52a3','#c2512f','#2a8c99'];
+let db,range='all',from='',to='';
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const eur=v=>v.toLocaleString('de-DE',{style:'currency',currency:'EUR'});
+const de=d=>d.split('-').reverse().join('.');
+const day=d=>d.toLocaleDateString('sv');
+function store(){try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){alert('Speichern fehlgeschlagen.')}}
+function restore(t){try{const s=JSON.parse(t);if(!Array.isArray(s.acc)||!Array.isArray(s.cats))throw 0;
+ if(db.acc.length&&!confirm('Vorhandene Daten durch das Backup ersetzen?'))return;db=s;store();dash()}catch(e){alert('Das ist keine Backup-Datei.')}}
+function backup(){const f=new File([JSON.stringify(db)],'vermoegen-backup-'+day(new Date())+'.txt',{type:'text/plain'});
+ if(navigator.canShare?.({files:[f]}))return navigator.share({files:[f]}).catch(()=>{});
+ const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;a.click()}
+const at=(a,d)=>{const k=Object.keys(a.bal).filter(x=>x<=d).sort().pop();return k?a.bal[k]:0};
+const sum=(l,d)=>l.reduce((s,a)=>s+at(a,d),0);
+function dash(){const today=day(new Date()),total=sum(db.acc,today);
+ const groups=db.cats.map((c,i)=>[c,sum(db.acc.filter(a=>a.cat===c),today),C[i%C.length]]).filter(g=>g[1]>0);
+ const pos=groups.reduce((s,g)=>s+g[1],0);let p=0;
+ const stops=groups.map(g=>`${g[2]} ${p}% ${p+=g[1]/pos*100}%`).join();
+ $('m').innerHTML=`<h2>Kontostände</h2>${db.acc.map(a=>`<div class="row"><span>${esc(a.name)}</span><span>${eur(at(a,today))}</span></div>`).join('')||'<p>Lege unter „Konten“ dein erstes Konto an.</p>'}
+ <div class="row"><b>Gesamtsumme</b><b>${eur(total)}</b></div>
+ <h2>Entwicklung</h2><select onchange="range=this.value;dash()">${[['all','Gesamte Zeit'],['month','Letzter Monat'],['year','Letztes Jahr'],['free','Eigener Zeitraum']].map(o=>`<option value="${o[0]}" ${range===o[0]?'selected':''}>${o[1]}</option>`).join('')}</select>
+ ${range==='free'?`Von <input type="date" value="${from}" onchange="from=this.value;dash()">Bis <input type="date" value="${to}" onchange="to=this.value;dash()">`:''}${graph(today)}
+ <h2>Verteilung nach Kontotyp</h2>${pos?`<div id="pie" style="background:conic-gradient(${stops})"></div>`:'<p>Noch keine Guthaben.</p>'}
+ ${groups.map(g=>`<div class="row"><span><i style="background:${g[2]}"></i>${esc(g[0])}</span><span>${eur(g[1])} (${(g[1]/pos*100).toFixed(1).replace('.',',')} %)</span></div>`).join('')}`}
+function graph(today){const all=[...new Set(db.acc.flatMap(a=>Object.keys(a.bal)))].sort();if(!all.length)return'<p>Noch keine Kontostände.</p>';
+ let s=all[0],e=today;const d=new Date();
+ if(range==='month'){d.setMonth(d.getMonth()-1);s=day(d)}
+ if(range==='year'){d.setFullYear(d.getFullYear()-1);s=day(d)}
+ if(range==='free'){s=from||s;e=to||e}
+ if(s>e)return'<p>„Von“ muss vor „Bis“ liegen.</p>';
+ const ds=[...new Set([s,...all.filter(x=>x>s&&x<e),e])];
+ const lines=[['Gesamt','#14302b',ds.map(x=>sum(db.acc,x))],...db.acc.map((a,i)=>[a.name,C[i%C.length],ds.map(x=>at(a,x))])];
+ const v=lines.flatMap(l=>l[2]),hi=Math.max(...v,1),lo=Math.min(...v,0),t0=Date.parse(s),span=Date.parse(e)-t0||1;
+ const X=x=>5+(Date.parse(x)-t0)/span*330,Y=y=>190-(y-lo)/(hi-lo)*170;
+ return`<svg viewBox="0 0 340 215" font-size="10"><text x="5" y="12">${eur(hi)}</text><text x="5" y="210">${de(s)}</text><text x="335" y="210" text-anchor="end">${de(e)}</text><path d="M5 ${Y(0)}H335" stroke="#aaa"/>
+ ${lines.map((l,i)=>{let p='M'+X(ds[0])+' '+Y(l[2][0]);ds.slice(1).forEach((x,j)=>p+='H'+X(x)+'V'+Y(l[2][j+1]));return`<path d="${p}" fill="none" stroke="${l[1]}" stroke-width="${i?1.5:3}"/>`}).join('')}</svg>
+ ${lines.map(l=>`<span style="margin-right:12px;white-space:nowrap"><i style="background:${l[1]}"></i>${esc(l[0])}</span>`).join(' ')}`}
+function list(){$('m').innerHTML=`<h2>Konten</h2><button onclick="edit()">Neues Konto</button>
+ ${db.acc.map((a,i)=>`<div class="row" onclick="edit(${i})"><span>${esc(a.name)}<br><small>${esc(a.cat)}</small></span><span>Bearbeiten</span></div>`).join('')}
+ <h2>Sicherung</h2><button onclick="backup()">Backup speichern</button><p>Backup laden:</p><input type="file" onchange="this.files[0]?.text().then(restore)">`}
+function edit(i){const a=db.acc[i]||{bal:{},cat:db.cats[0]};
+ const f=(id,label,type='text')=>`${label}<input id="${id}" type="${type}" value="${esc(a[id])}" autocomplete="off">`;
+ $('m').innerHTML=`<h2>${i>=0?'Konto bearbeiten':'Neues Konto'}</h2>${f('name','Name')}${f('iban','IBAN')}${f('opened','Eröffnungsdatum','date')}
+ Kontotyp<select id="cat">${db.cats.map(c=>`<option ${c===a.cat?'selected':''}>${esc(c)}</option>`).join('')}</select>
+<button onclick="newCat()">Neue Kategorie</button><br>Notiz<textarea id="note">${esc(a.note)}</textarea>
+ <button onclick="put(${i??-1})">Konto speichern</button>${i>=0?`<button onclick="del(${i})">Konto löschen</button>
+ <h2>Kontostand eintragen</h2><input type="date" id="bd" value="${day(new Date())}"><input id="bv" inputmode="text" placeholder="Betrag, z. B. 1.234,56"><button onclick="addBal(${i})">Stand speichern</button>
+ ${Object.keys(a.bal).sort().reverse().map(d=>`<div class="row"><span>${de(d)}</span><span>${eur(a.bal[d])}</span><button onclick="delBal(${i},'${d}')">Löschen</button></div>`).join('')}`:''}`;scrollTo(0,0)}
+function newCat(){const d=$('cat'),n=(prompt('Name der neuen Kategorie')||'').trim();if(!n)return;
+ if(!db.cats.includes(n)){db.cats.push(n);d.add(new Option(n));store()}d.value=n}
+function put(i){const a=db.acc[i]||{bal:{}};['name','iban','opened','cat','note'].forEach(k=>a[k]=$(k).value);
+ if(!a.name.trim())return alert('Bitte einen Namen eintragen.');
+ if(i<0)i=db.acc.push(a)-1;store();edit(i)}
+function del(i){if(confirm('Konto samt Verlauf löschen?')){db.acc.splice(i,1);store();list()}}
+function addBal(i){const t=$('bv').value.replace(/[\s.€]/g,'').replace(',','.'),d=$('bd').value;
+ if(!d||t===''||isNaN(t))return alert('Datum und Betrag prüfen.');db.acc[i].bal[d]=Number(t);store();edit(i)}
+function delBal(i,d){if(confirm('Eintrag löschen?')){delete db.acc[i].bal[d];store();edit(i)}}
+try{db=JSON.parse(localStorage.getItem(KEY))}catch(e){}
+db=db||{cats:['Giro','Tagesgeld','Festgeld','Depot','Riester','Altersvorsorgedepot'],acc:[]};
+navigator.storage?.persist?.();navigator.serviceWorker?.register('sw.js');dash();
+</script></html>
