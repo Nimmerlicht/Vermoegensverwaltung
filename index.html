@@ -86,7 +86,7 @@ function saveAll(){const d=$('bd').value;if(!d)return alert('Bitte ein Datum wä
 const posList=(a,i)=>`<h2>Wertpapiere im Depot</h2>${(a.pos||[]).map((p,j)=>`<div class="row"><span onclick="posView(${i},${j})">${esc(p.name)} ›<br><small>${esc(p.symbol||p.isin)}</small></span><span>${eur(at(p,day(new Date())))}</span><button onclick="delPos(${i},${j})">Löschen</button></div>`).join('')}
  <button onclick="addPos(${i})">+ Wertpapier</button>`;
 function addPos(i){const name=(prompt('Name des ETF oder Wertpapiers')||'').trim();if(!name)return;
- const isin=(prompt('ISIN oder WKN (optional)')||'').trim();(db.acc[i].pos??=[]).push({name,isin,bal:{}});store();edit(i)}
+ const l=db.acc[i].pos??=[];l.push({name,isin:'',bal:{}});store();posView(i,l.length-1)}
 function delPos(i,j){const a=db.acc[i];if(!confirm('Wertpapier samt Verlauf löschen? Bei einem Verkauf besser den Stand 0 eintragen.'))return;
  a.pos.splice(j,1);sync(a);store();edit(i)}
 function delBal(i,d){const a=db.acc[i];if(!confirm('Eintrag löschen?'))return;
@@ -117,17 +117,19 @@ async function update(quiet){if(busy)return;if(!db.apikey){return alert('Bitte z
  if(err)alert('Kursabruf fehlgeschlagen: '+err);else if(skipped)alert(skipped+' ältere Sparplanraten liegen vor dem Kursverlauf und wurden nicht gebucht. Trage sie als Kauf nach.');
  else if(!quiet)alert('Kurse aktualisiert.');if(!$('bd')&&!$('name'))dash()}
 let hits=[];
-async function findSym(i,j){if(!db.apikey)return setKey();const q=prompt('Suche nach Name oder Kürzel',db.acc[i].pos[j].name);if(!q)return;
+async function findSym(i,j){if(!db.apikey)return setKey();const q=prompt('Börsenkürzel oder Name suchen',db.acc[i].pos[j].symbol||'');if(!q)return;
  try{hits=((await av({function:'SYMBOL_SEARCH',keywords:q})).bestMatches||[]).filter(x=>x['8. currency']==='EUR')}catch(e){return alert(e.message)}
  $('hits').innerHTML=hits.map((x,k)=>`<div class="row" onclick="pick(${i},${j},${k})"><span>${esc(x['2. name'])}<br><small>${esc(x['1. symbol'])}, ${esc(x['4. region'])}</small></span><span>Wählen</span></div>`).join('')||'<p>Kein Treffer in Euro. Versuche das Börsenkürzel.</p>'}
 function pick(i,j,k){const p=db.acc[i].pos[j];p.symbol=hits[k]['1. symbol'];p.px={};store();posView(i,j)}
 function posView(i,j){const p=db.acc[i].pos[j],today=day(new Date()),s=p.plan;
- $('m').innerHTML=`<button onclick="edit(${i})">Zurück</button><h2>${esc(p.name)}</h2><p>Bestand: ${held(p,today).toLocaleString('de-DE',{maximumFractionDigits:4})} Anteile, Wert ${eur(at(p,today))}</p>
+ $('m').innerHTML=`<button onclick="edit(${i})">Zurück</button><h2>${esc(p.name)}</h2>Name<input id="pn" value="${esc(p.name)}">ISIN oder WKN (optional)<input id="pi" value="${esc(p.isin)}" autocomplete="off"><button onclick="savePos(${i},${j})">Angaben speichern</button><p>Bestand: ${held(p,today).toLocaleString('de-DE',{maximumFractionDigits:4})} Anteile, Wert ${eur(at(p,today))}</p>
  <p>Kürzel: ${esc(p.symbol||'noch keins')}</p><button onclick="findSym(${i},${j})">Kürzel suchen</button><button onclick="update()">Kurse aktualisieren</button><div id="hits"></div>
  <h2>Einmaliger Kauf</h2>Datum<input type="date" id="td" value="${today}">Anzahl Anteile (Verkauf mit Minus)<input id="tn" inputmode="text"><button onclick="addTx(${i},${j})">Kauf speichern</button>
  <h2>Sparplan (monatlich)</h2>Rate in Euro<input id="sa" inputmode="decimal" value="${s?String(s.amount).replace('.',','):''}">Nächste Ausführung<input type="date" id="ss" value="${s?s.start:today}">
  <button onclick="savePlan(${i},${j})">Sparplan speichern</button>${s?`<button onclick="stopPlan(${i},${j})">Sparplan beenden</button>`:''}
  <h2>Buchungen</h2>${(p.tx||[]).map((t,k)=>[t,k]).sort((a,b)=>b[0].d.localeCompare(a[0].d)).map(([t,k])=>`<div class="row"><span>${de(t.d)}${t.plan?' (Sparplan)':''}</span><span>${t.n.toLocaleString('de-DE',{maximumFractionDigits:4})}</span><button onclick="delTx(${i},${j},${k})">Löschen</button></div>`).join('')}`}
+function savePos(i,j){const p=db.acc[i].pos[j],n=$('pn').value.trim();if(!n)return alert('Bitte einen Namen eintragen.');
+ p.name=n;p.isin=$('pi').value.trim();store();posView(i,j);alert('Gespeichert.')}
 function done(i,j){const a=db.acc[i];recalc(a.pos[j]);sync(a);store();posView(i,j)}
 function addTx(i,j){const d=$('td').value,n=Number($('tn').value.trim().replace(',','.'));if(!d||!n)return alert('Datum und Anzahl prüfen.');
  (db.acc[i].pos[j].tx??=[]).push({d,n});done(i,j)}
