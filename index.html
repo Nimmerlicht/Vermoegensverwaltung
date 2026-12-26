@@ -10,7 +10,15 @@ nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:#fff;padding:
 svg{width:100%;background:#fff}#pie{width:200px;height:200px;border-radius:50%;margin:auto}
 i{display:inline-block;width:12px;height:12px;margin-right:6px}
 </style>
-<main id="m"></main><nav id="n"><button onclick="dash()">Übersicht</button><button onclick="stands()">Stände</button><button onclick="list()">Konten</button><button onclick="loans()">Kredite</button></nav>
+<main id="m"></main><dialog id="help" style="max-height:80vh;border:0;border-radius:8px">
+<h2>So trägst du ein Wertpapier ein</h2>
+<p><b>API-Schlüssel (einmalig):</b> Auf alphavantage.co kostenlos holen und im Tab „Konten“ unter „Kursabruf“ eintragen.</p>
+<p><b>Börsenkürzel finden:</b> Auf justetf.com nach der ISIN suchen (steht in deiner Depotübersicht). Unter Börsenplätze bzw. Listings das Kürzel für Xetra (Euro) ablesen.</p>
+<p><b>Kürzel speichern:</b> Beim Wertpapier auf „Kürzel suchen“, Kürzel eingeben und den Treffer mit .DEX (Xetra) wählen. Beispiel: EUNL.DEX.</p>
+<p><b>Bestand:</b> Vorhandene Anteile einmal als „Einmaligen Kauf“ eintragen. Verkäufe mit Minus.</p>
+<p><b>Sparplan:</b> Rate und nächste Ausführung eintragen. Die Anteile werden aus Rate und Schlusskurs geschätzt, also gelegentlich mit der Abrechnung vergleichen.</p>
+<p><b>Kurse:</b> Schlusskurse, höchstens 25 Abfragen pro Tag (eine je Wertpapier und Aktualisierung).</p>
+<form method="dialog"><button>Schließen</button></form></dialog><nav id="n"><button onclick="dash()">Übersicht</button><button onclick="stands()">Stände</button><button onclick="list()">Konten</button><button onclick="loans()">Kredite</button></nav>
 <script>
 const KEY='vermoegen',C=['#0f5c4f','#d08a00','#3f63b5','#a8456b','#5b8c2a','#7a52a3','#c2512f','#2a8c99'];
 let db,range='all',from='',to='';
@@ -83,7 +91,7 @@ function saveAll(){const d=$('bd').value;if(!d)return alert('Bitte ein Datum wä
  const rows=db.acc.flatMap((a,i)=>a.pos?.length?a.pos.map((p,j)=>[p,`v${i}_${j}`]).filter(r=>!r[0].symbol):[[a,'v'+i]]).map(([o,id])=>[o,$(id).value.trim()]).filter(r=>r[1]);
  const bad=rows.find(r=>!Number.isFinite(num(r[1])));if(bad)return alert('Betrag prüfen: '+bad[0].name);
  rows.forEach(([o,t])=>o.bal[d]=num(t));db.acc.forEach(a=>{if(a.pos?.length)sync(a)});store();dash()}
-const posList=(a,i)=>`<h2>Wertpapiere im Depot</h2>${(a.pos||[]).map((p,j)=>`<div class="row"><span onclick="posView(${i},${j})">${esc(p.name)} ›<br><small>${esc(p.symbol||p.isin)}</small></span><span>${eur(at(p,day(new Date())))}</span><button onclick="delPos(${i},${j})">Löschen</button></div>`).join('')}
+const posList=(a,i)=>`<h2>Wertpapiere im Depot</h2><button onclick="$('help').showModal()">ⓘ Anleitung</button>${(a.pos||[]).map((p,j)=>`<div class="row"><span onclick="posView(${i},${j})">${esc(p.name)} ›<br><small>${esc(p.symbol||p.isin)}</small></span><span>${eur(at(p,day(new Date())))}</span><button onclick="delPos(${i},${j})">Löschen</button></div>`).join('')}
  <button onclick="addPos(${i})">+ Wertpapier</button>`;
 function addPos(i){const name=(prompt('Name des ETF oder Wertpapiers')||'').trim();if(!name)return;
  const l=db.acc[i].pos??=[];l.push({name,isin:'',bal:{}});store();posView(i,l.length-1)}
@@ -123,7 +131,7 @@ async function findSym(i,j){if(!db.apikey)return setKey();const q=prompt('Börse
 function pick(i,j,k){const p=db.acc[i].pos[j];p.symbol=hits[k]['1. symbol'];p.px={};store();posView(i,j)}
 function posView(i,j){const p=db.acc[i].pos[j],today=day(new Date()),s=p.plan;
  $('m').innerHTML=`<button onclick="edit(${i})">Zurück</button><h2>${esc(p.name)}</h2>Name<input id="pn" value="${esc(p.name)}">ISIN oder WKN (optional)<input id="pi" value="${esc(p.isin)}" autocomplete="off"><button onclick="savePos(${i},${j})">Angaben speichern</button><p>Bestand: ${held(p,today).toLocaleString('de-DE',{maximumFractionDigits:4})} Anteile, Wert ${eur(at(p,today))}</p>
- <p>Kürzel: ${esc(p.symbol||'noch keins')}</p><button onclick="findSym(${i},${j})">Kürzel suchen</button><button onclick="update()">Kurse aktualisieren</button><div id="hits"></div>
+ <p>Kürzel: ${esc(p.symbol||'noch keins')}</p><button onclick="$('help').showModal()">ⓘ Anleitung</button><button onclick="findSym(${i},${j})">Kürzel suchen</button><button onclick="update()">Kurse aktualisieren</button><div id="hits"></div>
  <h2>Einmaliger Kauf</h2>Datum<input type="date" id="td" value="${today}">Anzahl Anteile (Verkauf mit Minus)<input id="tn" inputmode="text"><button onclick="addTx(${i},${j})">Kauf speichern</button>
  <h2>Sparplan (monatlich)</h2>Rate in Euro<input id="sa" inputmode="decimal" value="${s?String(s.amount).replace('.',','):''}">Nächste Ausführung<input type="date" id="ss" value="${s?s.start:today}">
  <button onclick="savePlan(${i},${j})">Sparplan speichern</button>${s?`<button onclick="stopPlan(${i},${j})">Sparplan beenden</button>`:''}
