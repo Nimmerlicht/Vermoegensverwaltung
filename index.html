@@ -6,19 +6,19 @@ h1{font-size:2.2rem;margin:4px 0 16px}h2{font-size:1.1rem;margin:24px 0 8px}
 input,select,textarea,button{font:inherit;box-sizing:border-box;padding:10px;border:1px solid #9db3ae;border-radius:6px;background:#fff;color:inherit}
 input,select,textarea{width:100%;margin:2px 0 10px}button{background:#0f5c4f;color:#fff;border:0;margin:4px 4px 4px 0}
 .row{display:flex;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid #c5d3d0}
-nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:#fff;padding:6px}nav button{flex:1}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:#fff;padding:6px}nav button{flex:1;min-width:0;margin:0 2px;padding:6px 0;font-size:11px}nav b{display:block;font-size:20px}
 svg{width:100%;background:#fff}#pie{width:200px;height:200px;border-radius:50%;margin:auto}
 i{display:inline-block;width:12px;height:12px;margin-right:6px}
 </style>
 <main id="m"></main><dialog id="help" style="max-height:80vh;border:0;border-radius:8px">
 <h2>So trägst du ein Wertpapier ein</h2>
-<p><b>API-Schlüssel (einmalig):</b> Auf alphavantage.co kostenlos holen und im Tab „Konten“ unter „Kursabruf“ eintragen.</p>
+<p><b>API-Schlüssel (einmalig):</b> Auf alphavantage.co kostenlos holen und im Tab „Einstellungen“ unter „Kursabruf“ eintragen.</p>
 <p><b>Börsenkürzel finden:</b> Auf justetf.com nach der ISIN suchen (steht in deiner Depotübersicht). Unter Börsenplätze bzw. Listings das Kürzel für Xetra (Euro) ablesen.</p>
 <p><b>Kürzel speichern:</b> Beim Wertpapier auf „Kürzel suchen“, Kürzel eingeben und den Treffer mit .DEX (Xetra) wählen. Beispiel: EUNL.DEX.</p>
 <p><b>Bestand:</b> Vorhandene Anteile einmal als „Einmaligen Kauf“ eintragen. Verkäufe mit Minus.</p>
 <p><b>Sparplan:</b> Rate und nächste Ausführung eintragen. Die Anteile werden aus Rate und Schlusskurs geschätzt, also gelegentlich mit der Abrechnung vergleichen.</p>
 <p><b>Kurse:</b> Schlusskurse, höchstens 25 Abfragen pro Tag (eine je Wertpapier und Aktualisierung).</p>
-<form method="dialog"><button>Schließen</button></form></dialog><nav id="n"><button onclick="dash()">Übersicht</button><button onclick="stands()">Stände</button><button onclick="list()">Konten</button><button onclick="loans()">Kredite</button></nav>
+<form method="dialog"><button>Schließen</button></form></dialog><nav id="n"><button onclick="dash()"><b>📊</b>Übersicht</button><button onclick="stands()"><b>✏️</b>Stände</button><button onclick="list()"><b>👛</b>Konten</button><button onclick="loans()"><b>🏠</b>Kredite</button><button onclick="settings()"><b>⚙️</b>Einstellungen</button></nav>
 <script>
 const KEY='vermoegen',C=['#0f5c4f','#d08a00','#3f63b5','#a8456b','#5b8c2a','#7a52a3','#c2512f','#2a8c99'];
 let db,range='all',from='',to='';
@@ -41,7 +41,7 @@ function dash(){const today=day(new Date()),total=sum(db.acc,today);
  const stops=groups.map(g=>`${g[2]} ${p}% ${p+=g[1]/pos*100}%`).join();
  $('m').innerHTML=`<button onclick="update()">Kurse aktualisieren</button><h2>Kontostände</h2>${db.acc.map(a=>`<div class="row"><span>${esc(a.name)}</span><span>${eur(at(a,today))}</span></div>`).join('')||'<p>Lege unter „Konten“ dein erstes Konto an.</p>'}
  <div class="row"><b>Gesamtsumme</b><b>${eur(total)}</b></div>${db.loans?.length?`<div class="row"><span>Restschuld Kredite</span><span>${eur(debt())}</span></div><div class="row"><b>Nettovermögen</b><b>${eur(total-debt())}</b></div>`:''}
- <h2>Entwicklung</h2><select onchange="range=this.value;dash()">${[['all','Gesamte Zeit'],['month','Letzter Monat'],['year','Letztes Jahr'],['free','Eigener Zeitraum']].map(o=>`<option value="${o[0]}" ${range===o[0]?'selected':''}>${o[1]}</option>`).join('')}</select>
+ <h2>Entwicklung Vermögen</h2><select onchange="range=this.value;dash()">${[['all','Gesamte Zeit'],['month','Letzter Monat'],['year','Letztes Jahr'],['free','Eigener Zeitraum']].map(o=>`<option value="${o[0]}" ${range===o[0]?'selected':''}>${o[1]}</option>`).join('')}</select>
  ${range==='free'?`Von <input type="date" value="${from}" onchange="from=this.value;dash()">Bis <input type="date" value="${to}" onchange="to=this.value;dash()">`:''}${graph(today)}
  ${db.loans?.length?'<h2>Restschuld der Kredite</h2>'+loanGraph(today):''}
  <h2>Verteilung nach Kontotyp</h2>${pos?`<div id="pie" style="background:conic-gradient(${stops})"></div>`:'<p>Noch keine Guthaben.</p>'}
@@ -60,8 +60,7 @@ function graph(today){const all=[...new Set(db.acc.flatMap(a=>Object.keys(a.bal)
  ${lines.map((l,i)=>{let p='M'+X(ds[0])+' '+Y(l[2][0]);ds.slice(1).forEach((x,j)=>p+='H'+X(x)+'V'+Y(l[2][j+1]));return`<path d="${p}" fill="none" stroke="${l[1]}" stroke-width="${i?1.5:3}"/>`}).join('')}</svg>
  ${lines.map(l=>`<span style="margin-right:12px;white-space:nowrap"><i style="background:${l[1]}"></i>${esc(l[0])}</span>`).join(' ')}`}
 function list(){$('m').innerHTML=`<h2>Konten</h2><button onclick="edit()">Neues Konto</button>
- ${db.acc.map((a,i)=>`<div class="row" onclick="edit(${i})"><span>${esc(a.name)}<br><small>${esc(a.cat)}</small></span><span>Bearbeiten</span></div>`).join('')}
- <h2>Kursabruf</h2><button onclick="setKey()">API-Schlüssel eintragen</button><h2>Sicherung</h2><button onclick="backup()">Backup speichern</button><p>Backup laden:</p><input type="file" onchange="this.files[0]?.text().then(restore)">`}
+ ${db.acc.map((a,i)=>`<div class="row" onclick="edit(${i})"><span>${esc(a.name)}<br><small>${esc(a.cat)}</small></span><span>Bearbeiten</span></div>`).join('')}`}
 function edit(i){const a=db.acc[i]||{bal:{},cat:db.cats[0]};
  const f=(id,label,type='text')=>`${label}<input id="${id}" type="${type}" value="${esc(a[id])}" autocomplete="off">`;
  $('m').innerHTML=`<h2>${i>=0?'Konto bearbeiten':'Neues Konto'}</h2>${f('name','Name')}${f('iban','IBAN')}${f('opened','Eröffnungsdatum','date')}
@@ -100,6 +99,8 @@ function delPos(i,j){const a=db.acc[i];if(!confirm('Wertpapier samt Verlauf lös
  a.pos.splice(j,1);sync(a);store();edit(i)}
 function delBal(i,d){const a=db.acc[i];if(!confirm('Eintrag löschen?'))return;
  delete a.bal[d];(a.pos||[]).forEach(p=>delete p.bal[d]);sync(a);store();edit(i)}
+function settings(){$('m').innerHTML=`<h2>Einstellungen</h2>
+ <h2>Kursabruf</h2><button onclick="setKey()">API-Schlüssel eintragen</button><h2>Sicherung</h2><button onclick="backup()">Backup speichern</button><p>Backup laden:</p><input type="file" onchange="this.files[0]?.text().then(restore)">`;scrollTo(0,0)}
 function setKey(){const k=prompt('API-Schlüssel von alphavantage.co',db.apikey||'');if(k!==null){db.apikey=k.trim();store()}}
 async function av(q){const j=await(await fetch('https://www.alphavantage.co/query?'+new URLSearchParams({...q,apikey:db.apikey}))).json();
  if(j.Note||j.Information||j['Error Message'])throw Error(j.Note||j.Information||j['Error Message']);return j}
@@ -115,7 +116,7 @@ function book(p){const s=p.plan;let skipped=0;if(!s)return 0;const ds=Object.key
   const x=ds.find(d=>d>=due);if(!x)break;(p.tx??=[]).push({d:x,n:s.amount/p.px[x],plan:true});s.last=due}
  return skipped}
 let busy=false;
-async function update(quiet){if(busy)return;if(!db.apikey){return alert('Bitte zuerst unter „Konten“ den API-Schlüssel eintragen.')}
+async function update(quiet){if(busy)return;if(!db.apikey){return alert('Bitte zuerst unter „Einstellungen“ den API-Schlüssel eintragen.')}
  const list=db.acc.flatMap(a=>(a.pos||[]).filter(p=>p.symbol));if(!list.length){if(!quiet)alert('Kein Wertpapier hat ein Börsenkürzel.');return}
  busy=true;let skipped=0,err='';
  for(const p of list){try{const s=(await av({function:'TIME_SERIES_DAILY',symbol:p.symbol}))['Time Series (Daily)'];
@@ -168,15 +169,32 @@ function loanGraph(today){const L=db.loans,debtAt=(l,d)=>d<l.start||(l.done&&l.d
  return`<svg viewBox="0 0 340 215" font-size="10"><text x="5" y="12">${eur(hi)}</text><text x="5" y="210">${de(s)}</text><text x="335" y="210" text-anchor="end">${de(e)}</text><path d="M5 190H335" stroke="#aaa"/>
  ${lines.map((l,i)=>`<path d="${ds.map((x,k)=>(k?'L':'M')+X(x)+' '+Y(l[2][k])).join('')}" fill="none" stroke="${l[1]}" stroke-width="${i?1.5:3}"/>`).join('')}</svg>
  ${lines.map(l=>`<span style="margin-right:12px;white-space:nowrap"><i style="background:${l[1]}"></i>${esc(l[0])}</span>`).join(' ')}`}
-function plan(i){const l=db.loans[i],rows=[],r=calc(l,l.done||'2150-01-01',rows),years={};
+function forecast(l,i,first){const today=day(new Date()),head='<h2>Prognose: schuldenfrei zum Ende der Zinsbindung</h2>';
+ if(!l.bind||l.bind<=today||l.done)return head+'<p>Dafür braucht der laufende Kredit ein „Zinsbindung bis“ in der Zukunft.</p>';
+ const left=calc(l,l.bind).bal;if(!left)return head+'<p>Keine zusätzliche Sondertilgung nötig.</p>';
+ const need=dates=>{let lo=0,hi=Math.ceil((l.sum*2)*100);while(lo<hi){const m=Math.floor((lo+hi)/2);
+   if(calc({...l,extra:[...l.extra,...dates.map(d=>({d,v:m/100}))]},l.bind).bal>.005)lo=m+1;else hi=m}return lo/100};
+ const y=new Date().getFullYear(),T=l.sterm&&term(l.sterm);let dates=[];
+ if(T){const step=12/Number(l.sfreq||1);for(let k=-12;;k++){const mo=T[1]-1+k*step,last=new Date(y,mo+1,0).getDate(),d=day(new Date(y,mo,Math.min(T[0],last)));if(d>l.bind)break;if(d>=today)dates.push(d)}}
+ else{if(!first||first<today)first=today<=y+'-12-01'?y+'-12-01':(y+1)+'-12-01';const [a,m,t]=first.split('-').map(Number),n=Number(l.sfreq||1);
+  for(let k=0;;k++){const d=day(new Date(a,m-1+k*12/n,Math.min(t,28)));if(d>l.bind)break;dates.push(d)}}
+ let out='';if(!dates.length)out='<p>Vor Ende der Zinsbindung gibt es keinen Termin mehr.</p>';
+ else{let x=need(dates);const low=l.smin&&x<l.smin,high=l.smax&&x>l.smax;if(low)x=l.smin;if(high)x=l.smax;
+  const rest=calc({...l,extra:[...l.extra,...dates.map(d=>({d,v:x}))]},l.bind).bal;
+  out=`<p><b>${dates.length} × ${eur(x)}</b>, vom ${de(dates[0])} bis ${de(dates.at(-1))}</p>${high?`<p>Mit dem Höchstbetrag reicht es nicht. Am Ende der Zinsbindung bleiben <b>${eur(rest)}</b>.</p>`:''}${low?'<p>Angesetzt ist der Mindestbetrag, damit bist du früher fertig; die letzte Rate fällt entsprechend kleiner aus.</p>':''}`}
+ return head+`<p>Restschuld am ${de(l.bind)} ohne weitere Sondertilgung: <b>${eur(left)}</b></p>
+ ${l.sfreq||l.smax||T?'':`<p><b>Einmalig heute:</b> ${eur(need([today]))}</p>`}${T?'<p>Zu deinen Vertragsterminen:</p>':`Erste Sondertilgung am<input type="date" value="${first}" onchange="plan(${i},this.value)">`}${out}`}
+const term=s=>{const m=/^(\d{1,2})\.(\d{1,2})\.?$/.exec(s);return m&&m[1]>=1&&m[1]<=31&&m[2]>=1&&m[2]<=12?[+m[1],+m[2]]:null};
+function plan(i,first){const l=db.loans[i],rows=[],r=calc(l,l.done||'2150-01-01',rows),years={};
  rows.forEach(x=>(years[x.d.slice(0,4)]??=[]).push(x));
  const add=(a,k)=>a.reduce((s,x)=>s+x[k],0),n=v=>v.toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2});
- const tr=(a,z,t,s,b)=>`<tr><td>${a}</td><td>${n(z)}</td><td>${n(t)}</td><td>${n(s)}</td><td>${n(b)}</td></tr>`;
+ const bm=(l.bind||'').slice(0,7),tr=(a,z,t,s,b,mark)=>`<tr${mark?' style="background:#ffd966;color:#000;font-weight:bold"':''}><td>${a}</td><td>${n(z)}</td><td>${n(t)}</td><td>${n(s)}</td><td>${n(b)}</td></tr>`;
  const table=(label,body)=>`<div style="overflow-x:auto"><table style="width:100%;font-size:13px;text-align:right"><tr><th>${label}</th><th>Zins</th><th>Tilgung</th><th>Sonder</th><th>Rest</th></tr>${body}</table></div>`;
  $('m').innerHTML=`<button onclick="loan(${i})">Zurück</button><h2>Zins- und Tilgungsplan: ${esc(l.name)}</h2>
  <p>Alle Beträge in Euro. Zinsen gesamt: ${n(r.zins)}. ${l.done?'Abgelöst am '+de(l.done)+'.':r.end?'Abbezahlt am '+de(r.end)+'.':'Die Rate reicht nicht, um den Kredit abzubezahlen.'}</p>
- ${table('Jahr',Object.entries(years).map(([y,a])=>tr(y,add(a,'z'),add(a,'t'),add(a,'s'),a.at(-1).bal)).join(''))}
- <h2>Monatsdetails</h2>${Object.entries(years).map(([y,a])=>`<details><summary>${y}</summary>${table('Datum',a.map(x=>tr(de(x.d).slice(0,6),x.z,x.t,x.s,x.bal)).join(''))}</details>`).join('')}`;scrollTo(0,0)}
+ ${forecast(l,i,first)}${bm?'<p>Gelb markiert: Ende der Sollzinsbindung.</p>':''}
+ ${table('Jahr',Object.entries(years).map(([y,a])=>tr(y,add(a,'z'),add(a,'t'),add(a,'s'),a.at(-1).bal,y===bm.slice(0,4))).join(''))}
+ <h2>Monatsdetails</h2>${Object.entries(years).map(([y,a])=>`<details ${y===bm.slice(0,4)?'open':''}><summary>${y}</summary>${table('Datum',a.map(x=>tr(de(x.d).slice(0,6),x.z,x.t,x.s,x.bal,x.d.slice(0,7)===bm)).join(''))}</details>`).join('')}`;scrollTo(0,0)}
 function loans(){const l=db.loans??=[];$('m').innerHTML=`<h2>Kredite</h2><button onclick="loan()">Neuer Kredit</button>
  ${l.map((x,i)=>`<div class="row" onclick="loan(${i})"><span>${esc(x.name)} ›<br><small>${x.done?'Abgelöst am '+de(x.done):'Läuft'}</small></span><span>${eur(rest(x))}</span></div>`).join('')}
  <div class="row"><b>Restschuld gesamt</b><b>${eur(debt())}</b></div>`}
@@ -186,17 +204,24 @@ function loan(i){const l=db.loans[i]||{extra:[]},today=day(new Date());
   info=`<div class="row"><b>Restschuld</b><b>${eur(rest(l))}</b></div><div class="row"><span>Bisher gezahlte Zinsen</span><span>${eur(now.zins)}</span></div><div class="row"><span>Bisher getilgt</span><span>${eur(l.done&&l.done<=today?l.sum:l.sum-now.bal)}</span></div><div class="row"><span>Voraussichtlich abbezahlt</span><span>${l.done?'abgelöst':all.end?de(all.end):'nie (Rate zu niedrig)'}</span></div>`}
  $('m').innerHTML=`<button onclick="loans()">Zurück</button><h2>${i>=0?esc(l.name):'Neuer Kredit'}</h2>${info}
  ${f('name','Name')}${f('bank','Kreditgeber')}${f('sum','Darlehenssumme in Euro')}${f('zins','Sollzins in % pro Jahr')}${f('rate','Monatsrate (Zins + Tilgung) in Euro')}${f('tilg','oder anfängliche Tilgung in % (wenn Rate leer)')}
- ${f('start','Startdatum (Auszahlung)','date')}${f('bind','Zinsbindung bis','date')}${f('done','Abgelöst am (leer, wenn er noch läuft)','date')}Notiz<textarea id="note">${esc(l.note)}</textarea>
+ ${f('start','Startdatum (Auszahlung)','date')}${f('bind','Zinsbindung bis','date')}${f('done','Abgelöst am (leer, wenn er noch läuft)','date')}<h2>Regeln für Sondertilgungen (optional)</h2>${f('smin','Mindestbetrag je Sondertilgung in Euro')}${f('smax','Höchstbetrag je Sondertilgung in Euro')}
+ Wie oft möglich<select id="sfreq">${[['','Keine Vorgabe'],['1','1 × jährlich'],['2','2 × jährlich'],['4','4 × jährlich'],['12','Monatlich']].map(o=>`<option value="${o[0]}" ${(l.sfreq||'')===o[0]?'selected':''}>${o[1]}</option>`).join('')}</select>${f('sterm','Termin (TT.MM.), z. B. 30.06.')}
+ Notiz<textarea id="note">${esc(l.note)}</textarea>
  <button onclick="putLoan(${i??-1})">Kredit speichern</button>${i>=0?`<button onclick="delLoan(${i})">Kredit löschen</button><button onclick="plan(${i})">Zins- und Tilgungsplan</button><h2>Sondertilgungen</h2>Datum<input type="date" id="xd" value="${today}">Betrag<input id="xv" inputmode="decimal"><button onclick="addExtra(${i})">Sondertilgung speichern</button>
  ${l.extra.map((x,k)=>`<div class="row"><span>${de(x.d)}</span><span>${eur(x.v)}</span><button onclick="delExtra(${i},${k})">Löschen</button></div>`).join('')}`:''}`;scrollTo(0,0)}
 function putLoan(i){const l={...(db.loans[i]||{extra:[]})},pct=id=>Number($(id).value.trim().replace(',','.'));
- ['name','bank','start','bind','done','note'].forEach(k=>l[k]=$(k).value);
+ ['name','bank','start','bind','done','note','sfreq','sterm'].forEach(k=>l[k]=$(k).value);
  l.sum=num($('sum').value);l.zins=pct('zins');l.tilg=$('tilg').value.trim()?pct('tilg'):'';
  l.rate=$('rate').value.trim()?num($('rate').value):Math.round(l.sum*(l.zins+l.tilg)/12)/100;
  if(!l.name.trim()||!l.start||!(l.sum>0)||!(l.zins>=0)||!$('zins').value.trim()||!(l.rate>0))return alert('Bitte Name, Summe, Zins, Startdatum und Rate oder Tilgung prüfen.');
+ ['smin','smax'].forEach(k=>l[k]=$(k).value.trim()?num($(k).value):'');l.sterm=l.sterm.trim();
+ if(l.smin&&l.smax&&l.smin>l.smax)return alert('Der Mindestbetrag ist höher als der Höchstbetrag.');
+ if(l.sterm&&!term(l.sterm))return alert('Termin bitte als TT.MM. eintragen, z. B. 30.06.');
  if(i<0)i=db.loans.push(l)-1;else db.loans[i]=l;store();loan(i)}
 function delLoan(i){if(confirm('Kredit löschen?')){db.loans.splice(i,1);store();loans()}}
-function addExtra(i){const d=$('xd').value,v=num($('xv').value);if(!d||!(v>0))return alert('Datum und Betrag prüfen.');db.loans[i].extra.push({d,v});store();loan(i)}
+function addExtra(i){const d=$('xd').value,v=num($('xv').value);if(!d||!(v>0))return alert('Datum und Betrag prüfen.');const l=db.loans[i],w=[];if(l.smin&&v<l.smin)w.push('unter dem Mindestbetrag');if(l.smax&&v>l.smax)w.push('über dem Höchstbetrag');
+ if(l.sfreq&&l.extra.filter(x=>x.d.slice(0,4)===d.slice(0,4)).length>=Number(l.sfreq))w.push('öfter als pro Jahr erlaubt');
+ if(w.length&&!confirm('Diese Sondertilgung ist '+w.join(' und ')+'. Trotzdem speichern?'))return;l.extra.push({d,v});store();loan(i)}
 function delExtra(i,k){if(confirm('Sondertilgung löschen?')){db.loans[i].extra.splice(k,1);store();loan(i)}}
 try{db=JSON.parse(localStorage.getItem(KEY))}catch(e){}
 db=db||{cats:['Giro','Tagesgeld','Festgeld','Depot','Riester','Altersvorsorgedepot'],acc:[]};
