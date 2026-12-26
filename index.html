@@ -10,7 +10,7 @@ nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:#fff;padding:
 svg{width:100%;background:#fff}#pie{width:200px;height:200px;border-radius:50%;margin:auto}
 i{display:inline-block;width:12px;height:12px;margin-right:6px}
 </style>
-<main id="m"></main><nav id="n"><button onclick="dash()">Übersicht</button><button onclick="list()">Konten</button></nav>
+<main id="m"></main><nav id="n"><button onclick="dash()">Übersicht</button><button onclick="stands()">Stände</button><button onclick="list()">Konten</button></nav>
 <script>
 const KEY='vermoegen',C=['#0f5c4f','#d08a00','#3f63b5','#a8456b','#5b8c2a','#7a52a3','#c2512f','#2a8c99'];
 let db,range='all',from='',to='';
@@ -59,7 +59,7 @@ function edit(i){const a=db.acc[i]||{bal:{},cat:db.cats[0]};
  Kontotyp<select id="cat">${db.cats.map(c=>`<option ${c===a.cat?'selected':''}>${esc(c)}</option>`).join('')}</select>
 <button onclick="newCat()">Neue Kategorie</button><br>Notiz<textarea id="note">${esc(a.note)}</textarea>
  <button onclick="put(${i??-1})">Konto speichern</button>${i>=0?`<button onclick="del(${i})">Konto löschen</button>
- <h2>Kontostand eintragen</h2><input type="date" id="bd" value="${day(new Date())}"><input id="bv" inputmode="text" placeholder="Betrag, z. B. 1.234,56"><button onclick="addBal(${i})">Stand speichern</button>
+ <h2>Verlauf</h2>
  ${Object.keys(a.bal).sort().reverse().map(d=>`<div class="row"><span>${de(d)}</span><span>${eur(a.bal[d])}</span><button onclick="delBal(${i},'${d}')">Löschen</button></div>`).join('')}`:''}`;scrollTo(0,0)}
 function newCat(){const d=$('cat'),n=(prompt('Name der neuen Kategorie')||'').trim();if(!n)return;
  if(!db.cats.includes(n)){db.cats.push(n);d.add(new Option(n));store()}d.value=n}
@@ -67,8 +67,17 @@ function put(i){const a=db.acc[i]||{bal:{}};['name','iban','opened','cat','note'
  if(!a.name.trim())return alert('Bitte einen Namen eintragen.');
  if(i<0)i=db.acc.push(a)-1;store();edit(i)}
 function del(i){if(confirm('Konto samt Verlauf löschen?')){db.acc.splice(i,1);store();list()}}
-function addBal(i){const t=$('bv').value.replace(/[\s.€]/g,'').replace(',','.'),d=$('bd').value;
- if(!d||t===''||isNaN(t))return alert('Datum und Betrag prüfen.');db.acc[i].bal[d]=Number(t);store();edit(i)}
+const num=s=>Number(s.replace(/[\s€]/g,'').replace(/\.(?=\d{3}(\D|$))/g,'').replace(',','.'));
+function stands(){const ds=[...new Set(db.acc.flatMap(a=>Object.keys(a.bal)))].sort().reverse();
+ $('m').innerHTML=`<h2>Kontostände</h2><button onclick="entry()">+ Stände eintragen</button>
+ ${ds.map(d=>`<div class="row" onclick="entry('${d}')"><span>${de(d)}</span><span>Bearbeiten</span></div>`).join('')}`}
+function entry(d=day(new Date())){$('m').innerHTML=`<h2>Stände eintragen</h2>Datum<input type="date" id="bd" value="${d}" onchange="entry(this.value||undefined)">
+ ${db.acc.map((a,i)=>`${esc(a.name)}<input id="v${i}" inputmode="text" placeholder="Betrag" value="${a.bal[d]!=null?String(a.bal[d]).replace('.',','):''}">`).join('')||'<p>Lege zuerst unter „Konten“ ein Konto an.</p>'}
+ ${db.acc.length?'<button onclick="saveAll()">Stände speichern</button>':''}`;scrollTo(0,0)}
+function saveAll(){const d=$('bd').value,t=db.acc.map((a,i)=>$('v'+i).value.trim());
+ if(!d)return alert('Bitte ein Datum wählen.');
+ const bad=db.acc.find((a,i)=>t[i]&&!Number.isFinite(num(t[i])));if(bad)return alert('Betrag prüfen: '+bad.name);
+ db.acc.forEach((a,i)=>{if(t[i])a.bal[d]=num(t[i])});store();dash()}
 function delBal(i,d){if(confirm('Eintrag löschen?')){delete db.acc[i].bal[d];store();edit(i)}}
 try{db=JSON.parse(localStorage.getItem(KEY))}catch(e){}
 db=db||{cats:['Giro','Tagesgeld','Festgeld','Depot','Riester','Altersvorsorgedepot'],acc:[]};
