@@ -27,7 +27,7 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const eur=v=>v.toLocaleString('de-DE',{style:'currency',currency:'EUR'});
 const de=d=>d.split('-').reverse().join('.');
 const day=d=>d.toLocaleDateString('sv');
-function store(){try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){alert('Speichern fehlgeschlagen.')}}
+function store(){db.acc.forEach(a=>delete a.iban);try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){alert('Speichern fehlgeschlagen.')}}
 function restore(t){try{const s=JSON.parse(t);if(!Array.isArray(s.acc)||!Array.isArray(s.cats))throw 0;
  if(db.acc.length&&!confirm('Vorhandene Daten durch das Backup ersetzen?'))return;db=s;store();dash()}catch(e){alert('Das ist keine Backup-Datei.')}}
 function backup(){const f=new File([JSON.stringify(db)],'vermoegen-backup-'+day(new Date())+'.txt',{type:'text/plain'});
@@ -63,7 +63,7 @@ function list(){$('m').innerHTML=`<h2>Konten</h2><button onclick="edit()">Neues 
  ${db.acc.map((a,i)=>`<div class="row" onclick="edit(${i})"><span>${esc(a.name)}<br><small>${esc(a.cat)}</small></span><span>Bearbeiten</span></div>`).join('')}`}
 function edit(i){const a=db.acc[i]||{bal:{},cat:db.cats[0]};
  const f=(id,label,type='text')=>`${label}<input id="${id}" type="${type}" value="${esc(a[id])}" autocomplete="off">`;
- $('m').innerHTML=`<h2>${i>=0?'Konto bearbeiten':'Neues Konto'}</h2>${f('name','Name')}${f('iban','IBAN')}${f('opened','Eröffnungsdatum','date')}
+ $('m').innerHTML=`<h2>${i>=0?'Konto bearbeiten':'Neues Konto'}</h2>${f('name','Name')}${f('opened','Eröffnungsdatum','date')}
  Kontotyp<select id="cat">${db.cats.map(c=>`<option ${c===a.cat?'selected':''}>${esc(c)}</option>`).join('')}</select>
 <button onclick="newCat()">Neue Kategorie</button><br>Notiz<textarea id="note">${esc(a.note)}</textarea>
  <button onclick="put(${i??-1})">Konto speichern</button>${i>=0?`<button onclick="del(${i})">Konto löschen</button>
@@ -72,7 +72,7 @@ function edit(i){const a=db.acc[i]||{bal:{},cat:db.cats[0]};
  ${Object.keys(a.bal).sort().reverse().map(d=>`<div class="row"><span>${de(d)}</span><span>${eur(a.bal[d])}</span><button onclick="delBal(${i},'${d}')">Löschen</button></div>`).join('')}`:''}`;scrollTo(0,0)}
 function newCat(){const d=$('cat'),n=(prompt('Name der neuen Kategorie')||'').trim();if(!n)return;
  if(!db.cats.includes(n)){db.cats.push(n);d.add(new Option(n));store()}d.value=n}
-function put(i){const a=db.acc[i]||{bal:{}};['name','iban','opened','cat','note'].forEach(k=>a[k]=$(k).value);
+function put(i){const a=db.acc[i]||{bal:{}};['name','opened','cat','note'].forEach(k=>a[k]=$(k).value);
  if(!a.name.trim())return alert('Bitte einen Namen eintragen.');
  if(i<0)i=db.acc.push(a)-1;store();edit(i)}
 function del(i){if(confirm('Konto samt Verlauf löschen?')){db.acc.splice(i,1);store();list()}}
@@ -227,6 +227,6 @@ function addExtra(i){const d=$('xd').value,v=num($('xv').value);if(!d||!(v>0))re
 function delExtra(i,k){if(confirm('Sondertilgung löschen?')){db.loans[i].extra.splice(k,1);store();loan(i)}}
 try{db=JSON.parse(localStorage.getItem(KEY))}catch(e){}
 db=db||{cats:['Giro','Tagesgeld','Festgeld','Depot','Riester','Altersvorsorgedepot'],acc:[]};
-navigator.storage?.persist?.();navigator.serviceWorker?.register('sw.js');dash();
+store();navigator.storage?.persist?.();navigator.serviceWorker?.register('sw.js');dash();
 if(db.apikey&&db.fetched!==day(new Date()))update(true);
 </script></html>
